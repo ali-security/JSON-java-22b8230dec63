@@ -117,4 +117,35 @@ public class Util {
             );
         }
     }
+
+    /**
+     * Runs the given task on a separate thread with a large (8MB) stack and
+     * returns whatever it threw, or <code>null</code> if it completed normally.
+     * This lets deep-nesting tests reach the parser's configured nesting limit
+     * independently of the (possibly small) stack size of the test JVM, so a
+     * StackOverflowError can never masquerade as the expected outcome.
+     * @param task the work to run
+     * @return the Throwable thrown by the task, or <code>null</code>
+     */
+    public static Throwable throwableFromLargeStack(final Runnable task) {
+        final Throwable[] thrown = new Throwable[1];
+        Thread worker = new Thread(null, new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    task.run();
+                } catch (Throwable t) {
+                    thrown[0] = t;
+                }
+            }
+        }, "large-stack-worker", 8L * 1024L * 1024L);
+        worker.start();
+        try {
+            worker.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while waiting for worker", e);
+        }
+        return thrown[0];
+    }
 }
